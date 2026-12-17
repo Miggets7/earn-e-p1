@@ -215,6 +215,10 @@ def _update_device(device: EarnEP1Device, payload: dict[str, Any]) -> None:
         device.model = payload["model"]
     if "swVersion" in payload:
         device.sw_version = str(payload["swVersion"])
+    if "manufacturer" in payload:
+        device.manufacturer = payload["manufacturer"]
+    if "product" in payload:
+        device.product = payload["product"]
     device.data.update(payload)
 
 

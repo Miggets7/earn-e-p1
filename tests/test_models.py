@@ -11,6 +11,8 @@ def test_device_defaults() -> None:
     assert device.serial is None
     assert device.model is None
     assert device.sw_version is None
+    assert device.manufacturer is None
+    assert device.product is None
     assert device.data == {}
 
 

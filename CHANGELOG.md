@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.5.0 - 2026-12-17
+
+### Added
+- `EarnEP1Device.manufacturer` and `EarnEP1Device.product`, read from the
+  `manufacturer` and `product` keys newer firmware sends in the full telegram.
+  White-label dongles report their own brand in `manufacturer`. Both stay
+  `None` on firmware that does not send them.
+
 ## 0.4.2 - 2026-11-18
 
 ### Fixed

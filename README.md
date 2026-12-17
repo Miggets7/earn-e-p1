@@ -91,8 +91,10 @@ class EarnEP1Device:
     host: str                          # Device IP address
     serial: str | None = None          # Dongle serial (set once from the first packet)
     equipment_id: str | None = None    # Smart meter equipment ID, hex as sent (telegram only)
-    model: str | None = None           # Device model
+    model: str | None = None           # Smart meter model
     sw_version: str | None = None      # Firmware version
+    manufacturer: str | None = None    # Dongle brand, e.g. EARN-E (newer firmware)
+    product: str | None = None         # Dongle product, e.g. P1Dongle (newer firmware)
     data: dict[str, Any] = field(...)  # Merged sensor data from all packets
     seen_packet_types: set[PacketType] = field(...)  # Packet types seen so far
 ```
@@ -102,7 +104,7 @@ The device sends two types of UDP broadcasts:
 | Type | Keys | Frequency |
 |------|------|-----------|
 | Realtime | `serial`, `power_delivered`, `power_returned`, `voltage_l1`, `current_l1` (plus `voltage_l2/l3`, `current_l2/l3` on 3-phase meters) | ~1s |
-| Full telegram | `energy_delivered_tariff1/2`, `energy_returned_tariff1/2`, `gas_delivered`, `wifiRSSI`, `serial`, `equipment_id`, `model`, `swVersion` | ~1min |
+| Full telegram | `energy_delivered_tariff1/2`, `energy_returned_tariff1/2`, `gas_delivered`, `wifiRSSI`, `serial`, `equipment_id`, `model`, `swVersion`, `manufacturer`, `product` | ~1min |
 
 The library merges all packets into `device.data`, so it always contains the latest value for every key.
 
