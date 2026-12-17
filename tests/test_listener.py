@@ -37,6 +37,10 @@ REAL_THREE_PHASE_TELEGRAM = rb'{"timestamp":"2025-08-05T08:07:01Z","swVersion":2
 # Newer firmware (swVersion 228) omits the `smr` key the 2025 captures carry.
 REAL_GAS_TELEGRAM = b'{"timestamp":"2026-02-19T08:17:34Z","swVersion":228,"serial":"EC64C9C0D674","equipment_id":"4530303839303031303232323237353234","model":"CTA5ZIV-METER","wifiRSSI":-61,"energy_delivered_tariff1":1006.36499,"energy_delivered_tariff2":1111.404053,"energy_returned_tariff1":0,"energy_returned_tariff2":0,"gas_delivered":782.9940186}'
 
+# Firmware 252 adds the dongle's `manufacturer` and `product`. The capture
+# carried a misconfigured manufacturer and our serial, both replaced here.
+REAL_P1DONGLE_TELEGRAM = b'{"timestamp":"2026-12-16T09:29:13Z","swVersion":252,"serial":"A0F262123456","manufacturer":"EARN-E","product":"P1Dongle","equipment_id":"4530303839303031303232323237353234","model":"CTA5ZIV-METER","wifiRSSI":-75,"energy_delivered_tariff1":2373.790039,"energy_delivered_tariff2":2345.435059,"energy_returned_tariff1":0,"energy_returned_tariff2":0,"gas_delivered":1368.707031}'
+
 
 REALTIME_PACKET = b'{"serial": "S1", "power_delivered": 1.5}'
 TELEGRAM_PACKET = (
@@ -259,6 +263,29 @@ async def test_model_and_sw_version_updated(listener: EarnEP1Listener) -> None:
     await listener.stop()
     assert device_ref.model == "v2"
     assert device_ref.sw_version == "2.0"
+
+
+async def test_manufacturer_and_product_parsed(listener: EarnEP1Listener) -> None:
+    received = asyncio.Event()
+    device_ref = None
+
+    def callback(device, raw):
+        nonlocal device_ref
+        device_ref = device
+        received.set()
+
+    listener.register("127.0.0.1", callback)
+    await listener.start()
+
+    await _send_packets([REAL_P1DONGLE_TELEGRAM], listener.port)
+
+    async with asyncio.timeout(2):
+        await received.wait()
+
+    await listener.stop()
+    assert device_ref.manufacturer == "EARN-E"
+    assert device_ref.product == "P1Dongle"
+    assert device_ref.model == "CTA5ZIV-METER"
 
 
 # --- Data merging ---

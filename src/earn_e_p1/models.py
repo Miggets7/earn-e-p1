@@ -23,6 +23,8 @@ class EarnEP1Device:
     equipment_id: str | None = None
     model: str | None = None
     sw_version: str | None = None
+    manufacturer: str | None = None
+    product: str | None = None
     data: dict[str, Any] = field(default_factory=dict)
     seen_packet_types: set[PacketType] = field(default_factory=set)
 
