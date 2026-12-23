@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.6.0 - 2026-12-23
+
+### Added
+- `EarnEP1Listener.unregister()` takes an optional `callback` and then removes
+  only that callback's registration. Without it, every registration for the
+  host is removed, as before.
+
+### Fixed
+- `EarnEP1Listener.register()` now supports several callbacks for the same
+  host. A second registration replaced the first one, and `unregister()` then
+  removed it for both. Two Home Assistant config entries sharing a host cut off
+  each other's readings this way. Each registration has its own device state;
+  registering the same callback again still starts it over.
+
+### Changed
+- An exception raised by a registered callback is now logged by the library
+  instead of reaching asyncio's exception handler, so the other callbacks and
+  pending `discover()` and `validate()` calls still get the packet.
+
 ## 0.5.0 - 2026-12-17
 
 ### Added

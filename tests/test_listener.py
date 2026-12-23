@@ -6,12 +6,13 @@ import asyncio
 import json
 import random
 import socket
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
 from earn_e_p1.listener import EarnEP1Listener, discover, validate
-from earn_e_p1.models import PacketType
+from earn_e_p1.models import EarnEP1Device, PacketType
 
 # --- Real captured telegrams ---
 #
@@ -450,6 +451,166 @@ async def test_multiple_devices_independent(listener: EarnEP1Listener) -> None:
 
     assert len(results_1) == 1
     assert len(results_2) == 0
+
+
+# --- Several registrations for one host ---
+
+
+async def test_shared_host_calls_every_callback(listener: EarnEP1Listener) -> None:
+    first = MagicMock()
+    second = MagicMock()
+    listener.register("127.0.0.1", first)
+    listener.register("127.0.0.1", second)
+    await listener.start()
+
+    await _send_packets([REALTIME_PACKET], listener.port)
+    await listener.stop()
+
+    first.assert_called_once()
+    second.assert_called_once()
+
+
+async def test_unregister_callback_keeps_other_registration(
+    listener: EarnEP1Listener,
+) -> None:
+    class Consumer:
+        def __init__(self) -> None:
+            self.serials: list[str | None] = []
+
+        def on_update(self, device: EarnEP1Device, raw: dict[str, Any]) -> None:
+            self.serials.append(device.serial)
+
+    removed = Consumer()
+    kept = Consumer()
+    listener.register("127.0.0.1", removed.on_update)
+    listener.register("127.0.0.1", kept.on_update)
+    # Python creates a new bound method on each access.
+    listener.unregister("127.0.0.1", removed.on_update)
+    await listener.start()
+
+    await _send_packets([REALTIME_PACKET], listener.port)
+    await listener.stop()
+
+    assert removed.serials == []
+    assert kept.serials == ["S1"]
+
+
+async def test_unregister_unknown_callback_keeps_registration(
+    listener: EarnEP1Listener,
+) -> None:
+    callback = MagicMock()
+    listener.register("127.0.0.1", callback)
+    listener.unregister("127.0.0.1", MagicMock())
+    listener.unregister("10.0.0.1", callback)
+    await listener.start()
+
+    await _send_packets([REALTIME_PACKET], listener.port)
+    await listener.stop()
+
+    callback.assert_called_once()
+
+
+async def test_unregister_without_callback_removes_every_registration(
+    listener: EarnEP1Listener,
+) -> None:
+    first = MagicMock()
+    second = MagicMock()
+    listener.register("127.0.0.1", first)
+    listener.register("127.0.0.1", second)
+    listener.unregister("127.0.0.1")
+    await listener.start()
+
+    await _send_packets([REALTIME_PACKET], listener.port)
+    await listener.stop()
+
+    first.assert_not_called()
+    second.assert_not_called()
+
+
+async def test_register_same_callback_again_starts_over(
+    listener: EarnEP1Listener,
+) -> None:
+    callback = MagicMock()
+    listener.register("127.0.0.1", callback)
+    await listener.start()
+    await _send_packets([TELEGRAM_PACKET], listener.port)
+
+    listener.register("127.0.0.1", callback)
+    await _send_packets([REALTIME_PACKET], listener.port)
+    await listener.stop()
+
+    assert callback.call_count == 2
+    device = callback.call_args.args[0]
+    assert device.seen_packet_types == {PacketType.REALTIME}
+
+
+async def test_shared_host_registrations_keep_own_state(
+    listener: EarnEP1Listener,
+) -> None:
+    first = MagicMock()
+    second = MagicMock()
+    listener.register("127.0.0.1", first)
+    await listener.start()
+    await _send_packets([TELEGRAM_PACKET], listener.port)
+
+    listener.register("127.0.0.1", second)
+    await _send_packets([REALTIME_PACKET], listener.port)
+    await listener.stop()
+
+    assert first.call_args.args[0].data_complete
+    assert second.call_args.args[0].seen_packet_types == {PacketType.REALTIME}
+
+
+async def test_unregister_from_within_callback(listener: EarnEP1Listener) -> None:
+    calls: list[str] = []
+
+    def once(device: EarnEP1Device, raw: dict[str, Any]) -> None:
+        calls.append("once")
+        listener.unregister("127.0.0.1", once)
+
+    def always(device: EarnEP1Device, raw: dict[str, Any]) -> None:
+        calls.append("always")
+
+    listener.register("127.0.0.1", once)
+    listener.register("127.0.0.1", always)
+    await listener.start()
+
+    await _send_packets([REALTIME_PACKET] * 2, listener.port)
+    await listener.stop()
+
+    assert calls == ["once", "always", "always"]
+
+
+async def test_raising_callback_does_not_affect_others(
+    listener: EarnEP1Listener, caplog: pytest.LogCaptureFixture
+) -> None:
+    callback = MagicMock()
+    listener.register("127.0.0.1", MagicMock(side_effect=ValueError("boom")))
+    listener.register("127.0.0.1", callback)
+    await listener.start()
+
+    await _send_packets([REALTIME_PACKET], listener.port)
+    await listener.stop()
+
+    callback.assert_called_once()
+    assert "ValueError: boom" in caplog.text
+
+
+async def test_unregister_does_not_end_validation(listener: EarnEP1Listener) -> None:
+    callback = MagicMock()
+    listener.register("127.0.0.1", callback)
+    await listener.start()
+
+    task = asyncio.create_task(listener.validate("127.0.0.1", timeout=2))
+    await _send_packets([REALTIME_PACKET], listener.port)
+    listener.unregister("127.0.0.1", callback)
+    await _send_packets([TELEGRAM_PACKET], listener.port)
+    device = await task
+    await listener.stop()
+
+    callback.assert_called_once()
+    assert device is not None
+    assert device.equipment_id == "E1"
 
 
 # --- Instance discover() ---
