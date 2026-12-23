@@ -39,6 +39,14 @@ asyncio.run(main())
 
 The listener supports multiple devices — call `register()` for each device IP. Packets are demultiplexed by source IP and each device maintains its own merged state.
 
+Several callbacks can be registered for the same IP, each with its own device state. Pass the callback to `unregister()` to remove only that registration:
+
+```python
+listener.unregister("192.168.1.100", on_update)
+```
+
+Without a callback, `unregister()` removes every registration for the IP.
+
 ### Discover devices
 
 Find EARN-E devices on the network:

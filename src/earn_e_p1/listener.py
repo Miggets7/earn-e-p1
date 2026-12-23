@@ -65,7 +65,8 @@ class EarnEP1Listener:
 
     def __init__(self, port: int = DEFAULT_PORT) -> None:
         self._port = port
-        self._devices: dict[str, tuple[EarnEP1Device, Callback]] = {}
+        # Several callbacks can share a host, each with its own device state.
+        self._devices: dict[str, dict[Callback, EarnEP1Device]] = {}
         self._transport: asyncio.DatagramTransport | None = None
         self._protocol: _EarnEP1Protocol | None = None
         # Pending discover() and validate() calls, keyed by the future that
@@ -90,14 +91,28 @@ class EarnEP1Listener:
         return self._transport is not None
 
     def register(self, host: str, callback: Callback) -> None:
-        """Register a device by IP address."""
-        device = EarnEP1Device(host=host)
-        self._devices[host] = (device, callback)
+        """Register a callback for the device at an IP address.
+
+        Several callbacks can be registered for the same host. Each gets its
+        own device, which starts out empty. Registering a callback again
+        starts its device over.
+        """
+        self._devices.setdefault(host, {})[callback] = EarnEP1Device(host=host)
         _LOGGER.debug("Registered device %s", host)
 
-    def unregister(self, host: str) -> None:
-        """Unregister a device by IP address."""
-        self._devices.pop(host, None)
+    def unregister(self, host: str, callback: Callback | None = None) -> None:
+        """Unregister a callback for the device at an IP address.
+
+        Other callbacks registered for the host keep receiving updates. Without
+        a callback, every registration for the host is removed. Does nothing if
+        there is no matching registration.
+        """
+        if callback is None:
+            self._devices.pop(host, None)
+        elif (registrations := self._devices.get(host)) is not None:
+            registrations.pop(callback, None)
+            if not registrations:
+                del self._devices[host]
         _LOGGER.debug("Unregistered device %s", host)
 
     async def start(self) -> None:
@@ -176,11 +191,13 @@ class EarnEP1Listener:
     def _handle_packet(self, source_ip: str, payload: dict[str, Any]) -> None:
         """Dispatch a parsed packet to registered devices and discover/validate."""
         # Normal registered device handling
-        entry = self._devices.get(source_ip)
-        if entry is not None:
-            device, callback = entry
+        # Iterate over a copy, as callbacks may register or unregister.
+        for callback, device in list(self._devices.get(source_ip, {}).items()):
             _update_device(device, payload)
-            callback(device, payload)
+            try:
+                callback(device, payload)
+            except Exception:
+                _LOGGER.exception("Error in callback for device %s", source_ip)
 
         # Instance discover — accept from any IP
         for discovered in self._discoveries.values():

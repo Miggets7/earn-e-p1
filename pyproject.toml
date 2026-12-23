@@ -1,6 +1,6 @@
 [project]
 name = "earn-e-p1"
-version = "0.5.0"
+version = "0.6.0"
 description = "Async Python library for communicating with EARN-E P1 energy meters via UDP"
 readme = "README.md"
 authors = [
